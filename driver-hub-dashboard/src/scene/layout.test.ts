@@ -111,6 +111,17 @@ describe('the layout a device gets before anyone touches it', () => {
     expect(first.mount).toBe('arm');
   });
 
+  it('keeps every spare device over the chassis and apart from the others', () => {
+    const places = Array.from({ length: 20 }, (_, spare) =>
+      defaultLayout(device(`sensor${spare}`, 'unknown'), spare).position,
+    );
+    for (const [x, , z] of places) {
+      expect(Math.abs(x)).toBeLessThan(CHASSIS.width / 2);
+      expect(Math.abs(z)).toBeLessThan(CHASSIS.depth / 2);
+    }
+    expect(new Set(places.map(String)).size).toBe(places.length);
+  });
+
   it('sits the IMU on the deck rather than out on a shaft', () => {
     const imu = defaultLayout(device('imu', 'imu'), 0);
     expect(imu.position).toEqual([0, CHASSIS.deckY + 0.01, 0]);

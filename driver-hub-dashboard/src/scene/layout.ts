@@ -94,10 +94,28 @@ export function inferWheel(rawName: string): { side: number; end: number | null 
 }
 
 /**
+ * Where on the deck devices with no place of their own go, as [x, z]: back row first, then beside
+ * the IMU at the centre, then the front row. All of it is inside the chassis outline.
+ */
+const SPARE_SLOTS: [number, number][] = [
+  [-0.12, 0.13],
+  [0, 0.13],
+  [0.12, 0.13],
+  [-0.12, 0],
+  [0.12, 0],
+  [-0.12, -0.13],
+  [0, -0.13],
+  [0.12, -0.13],
+];
+
+/** How far a second layer sits above the first, once every slot on the deck is taken. */
+const SPARE_LAYER = 0.08;
+
+/**
  * The layout a device gets before anyone touches it.
  *
  * <p>{@code spare} is the device's index among the devices that could not be placed by name; they
- * are dealt out in a row above the deck rather than piled on the origin.</p>
+ * are dealt out over the deck rather than piled on the origin.</p>
  */
 export function defaultLayout(device: DeviceState, spare: number): DeviceLayout {
   const base: DeviceLayout = {
@@ -130,10 +148,12 @@ export function defaultLayout(device: DeviceState, spare: number): DeviceLayout 
     };
   }
 
-  // Dealt out in a row across the back of the deck, clear of the IMU at its centre.
+  // Stacked once the deck is full: a robot with many sensors must not trail them across the floor.
+  const [x, z] = SPARE_SLOTS[spare % SPARE_SLOTS.length];
+  const layer = Math.floor(spare / SPARE_SLOTS.length);
   return {
     ...base,
-    position: [(spare - 1) * 0.13, CHASSIS.deckY + 0.05, 0.13],
+    position: [x, CHASSIS.deckY + 0.05 + layer * SPARE_LAYER, z],
     rotation: [0, 0, 0],
   };
 }
