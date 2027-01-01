@@ -404,8 +404,11 @@ public abstract class FtcSimPlugin implements Plugin<Project> {
             // In this repository the UI is staged under the root build directory; a published
             // dashboard artifact carries it as resources of its own.
             task.setClasspath(project.files(
-                    project.getTasks().named("testSimulatedDebugUnitTest", Test.class)
-                            .map(Test::getClasspath),
+                    // Not named(...).map(...), which would make this depend on the test task
+                    // itself: a failing test would then stop the simulator from starting.
+                    project.getProviders().provider(() -> project.getTasks()
+                            .named("testSimulatedDebugUnitTest", Test.class).get()
+                            .getClasspath()),
                     inRepository
                             ? project.getRootProject().getLayout().getBuildDirectory()
                                     .dir("dashboard-ui")
