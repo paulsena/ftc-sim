@@ -190,6 +190,12 @@ final class StillFieldPhysics implements FieldPhysics {
     public void setLauncherSpeed(String motorName, double surfaceMetresPerSecond) {
     }
 
+    /** Nothing to feed: a ball here cannot be moved by anything. */
+    @Override
+    public boolean feed(String servoName) {
+        return false;
+    }
+
     /** Nothing to release: there is no solver behind this, only the list handed in. */
     @Override
     public void destroy() {

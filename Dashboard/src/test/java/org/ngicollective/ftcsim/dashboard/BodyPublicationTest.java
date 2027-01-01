@@ -3,6 +3,7 @@ package org.ngicollective.ftcsim.dashboard;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.AfterEach;
@@ -26,6 +27,7 @@ import org.ngicollective.ftcsim.season.BioBuzzElements;
 import org.ngicollective.ftcsim.season.BioBuzzField;
 import org.ngicollective.ftcsim.season.BioBuzzHive;
 import org.ngicollective.ftcsim.sim.FieldConfig;
+import org.ngicollective.ftcsim.sim.Pose2d;
 import org.ngicollective.ftcsim.sim.RobotConfig;
 
 import java.io.IOException;
@@ -258,6 +260,42 @@ class BodyPublicationTest {
                 ((FakeWebcam) built.get(built.size() - 1)
                         .devices().get("Webcam 1")).frameSource();
         assertEquals(1, camera.scene().elements().size(), "the camera still sees the captured ball");
+    }
+
+    @Test
+    void anArrangementWithAStartPutsTheRobotBackOnEveryInit() {
+        ticks = new ManualTicks();
+        OpModeInfo info = new OpModeInfo(
+                "Ticking TeleOp", "", "TeleOp", TickingTeleOp.class.getName());
+        List<FakeHardwareMap> built = new ArrayList<>();
+        backend = new LocalDashboardBackend(pickupShowing(restingBall(), pickupRobot(), built),
+                Collections.singletonList(new OpModeEntry(info, TickingTeleOp::new)), ticks);
+
+        backend.loadScene(restingBall().withRobotStart(new Pose2d(-0.5, -1.0, 0.0)));
+        assertEquals(-0.5, built.get(built.size() - 1).drive().pose().x(), 1e-9);
+
+        built.get(built.size() - 1).drive().setPose(new Pose2d(1.0, 1.0, 0.0));
+        backend.initOpMode(TickingTeleOp.class.getName());
+        assertEquals(-0.5, built.get(built.size() - 1).drive().pose().x(), 1e-9,
+                "wherever the last run left it, this one starts at the start");
+
+        backend.placeRobot(0.2, -1.0, 0.0);
+        backend.initOpMode(TickingTeleOp.class.getName());
+        assertEquals(0.2, built.get(built.size() - 1).drive().pose().x(), 1e-9,
+                "a robot put somewhere by hand starts there instead");
+    }
+
+    @Test
+    void aPreloadThisRobotCannotHoldIsRefusedAndChangesNothing() {
+        session(restingBall());
+        SimulatedScene preloaded = new SimulatedScene(Collections.emptyList(), Arrays.asList(
+                BioBuzzElements.pollen(0.0, 0.0).asPreload(), BioBuzzElements.pollen(1.0, 1.0)));
+
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> backend.loadScene(preloaded));
+
+        assertTrue(refused.getMessage().contains("feeder"), refused.getMessage());
+        assertEquals(1, backend.scene().elements.size());
     }
 
     /** A four-wheeled chassis with a mouth across its nose, 0.24 m out, and nothing else. */

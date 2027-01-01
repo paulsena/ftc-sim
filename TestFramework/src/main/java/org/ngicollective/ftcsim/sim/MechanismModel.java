@@ -3,6 +3,7 @@ package org.ngicollective.ftcsim.sim;
 import org.ngicollective.ftcsim.behavior.ColorState;
 import org.ngicollective.ftcsim.behavior.DistanceState;
 import org.ngicollective.ftcsim.behavior.MotorState;
+import org.ngicollective.ftcsim.behavior.ServoState;
 import org.ngicollective.ftcsim.behavior.TouchState;
 import org.ngicollective.ftcsim.behavior.VoltageState;
 import org.ngicollective.ftcsim.camera.GameElement;
@@ -12,6 +13,7 @@ import org.ngicollective.ftcsim.hardware.FakeDcMotorEx;
 import org.ngicollective.ftcsim.hardware.FakeDevice;
 import org.ngicollective.ftcsim.hardware.FakeDistanceSensor;
 import org.ngicollective.ftcsim.hardware.FakeHardwareMap;
+import org.ngicollective.ftcsim.hardware.FakeServo;
 import org.ngicollective.ftcsim.hardware.FakeTouchSensor;
 import org.ngicollective.ftcsim.hardware.FakeVoltageSensor;
 import org.ngicollective.ftcsim.physics.FieldPhysics;
@@ -69,6 +71,7 @@ public final class MechanismModel {
 
     private final List<Sweep> sweeps = new ArrayList<>();
     private final List<Launch> launches = new ArrayList<>();
+    private final List<Feed> feeds = new ArrayList<>();
     private final List<Sense> senses = new ArrayList<>();
     private final List<MotorState> motors = new ArrayList<>();
     private final VolumeConfig intakeMouth;
@@ -84,6 +87,11 @@ public final class MechanismModel {
         this.intakeMouth = robot.intakeMouth();
         for (Map.Entry<String, ServoConfig> entry : robot.servos().entrySet()) {
             ServoConfig servo = entry.getValue();
+            if (servo.feeder() != null) {
+                feeds.add(new Feed(entry.getKey(), servo.feeder().feedPosition(),
+                        require(hardware, entry.getKey(), FakeServo.class,
+                                "feeds a launcher, so it must be a positional servo").state()));
+            }
             if (!servo.sweepsBalls()) {
                 continue;
             }
@@ -159,6 +167,11 @@ public final class MechanismModel {
         for (Launch launch : launches) {
             physics.setLauncherSpeed(launch.motorName, launch.surfaceMetresPerSecond());
         }
+        for (Feed feed : feeds) {
+            if (feed.stroked()) {
+                physics.feed(feed.name);
+            }
+        }
     }
 
     /**
@@ -189,7 +202,7 @@ public final class MechanismModel {
 
     /** Whether this robot has anything for either direction to do. */
     public boolean isEmpty() {
-        return sweeps.isEmpty() && launches.isEmpty() && senses.isEmpty() && intakeMouth == null;
+        return sweeps.isEmpty() && launches.isEmpty() && feeds.isEmpty() && senses.isEmpty() && intakeMouth == null;
     }
 
     private static <T> T require(FakeHardwareMap hardware, String name, Class<T> type,
@@ -249,6 +262,29 @@ public final class MechanismModel {
         double surfaceMetresPerSecond() {
             double surface = state.getVelocity() * metresPerTick;
             return motor.mirrored() ? -surface : surface;
+        }
+    }
+
+    /** One feeder servo, and whether its horn was already up when it was last looked at. */
+    private static final class Feed {
+
+        private final String name;
+        private final double feedPosition;
+        private final ServoState state;
+        private boolean wasUp;
+
+        Feed(String name, double feedPosition, ServoState state) {
+            this.name = name;
+            this.feedPosition = feedPosition;
+            this.state = state;
+        }
+
+        /** Whether the horn has risen past the feed position since the last call. */
+        boolean stroked() {
+            boolean up = state.getPosition() >= feedPosition;
+            boolean stroked = up && !wasUp;
+            wasUp = up;
+            return stroked;
         }
     }
 

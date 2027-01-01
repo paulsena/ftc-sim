@@ -103,8 +103,15 @@ public final class RobotConfig {
         if (json.names().contains("servos")) {
             ConfigJson servosJson = json.child("servos");
             for (String hardwareName : servosJson.names()) {
-                servos.put(hardwareName,
-                        ServoConfig.from(hardwareName, servosJson.child(hardwareName)));
+                ServoConfig servo =
+                        ServoConfig.from(hardwareName, servosJson.child(hardwareName));
+                if (servo.feeder() != null && !launchers.containsKey(servo.feeder().launcher())) {
+                    throw new IllegalArgumentException(json.source() + ": servo \"" + hardwareName
+                            + "\" feeds \"" + servo.feeder().launcher()
+                            + "\", which is not one of this robot's launchers "
+                            + launchers.keySet());
+                }
+                servos.put(hardwareName, servo);
             }
         }
         Map<String, SensorConfig> sensors = new LinkedHashMap<>();
@@ -211,6 +218,16 @@ public final class RobotConfig {
      */
     public Map<String, ServoConfig> servos() {
         return servos;
+    }
+
+    /** The servo that holds preloaded balls, or null when this robot has nowhere to keep one. */
+    public ServoConfig feederServo() {
+        for (ServoConfig servo : servos.values()) {
+            if (servo.feeder() != null) {
+                return servo;
+            }
+        }
+        return null;
     }
 
     /**

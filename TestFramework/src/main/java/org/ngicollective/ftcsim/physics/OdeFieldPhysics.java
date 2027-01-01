@@ -9,6 +9,7 @@ import org.ngicollective.ftcsim.camera.Vec3;
 import org.ngicollective.ftcsim.sim.Chassis;
 import org.ngicollective.ftcsim.sim.ChassisConfig;
 import org.ngicollective.ftcsim.sim.ChassisVelocity;
+import org.ngicollective.ftcsim.sim.FeederConfig;
 import org.ngicollective.ftcsim.sim.FieldConfig;
 import org.ngicollective.ftcsim.sim.LauncherConfig;
 import org.ngicollective.ftcsim.sim.Pose2d;
@@ -204,6 +205,9 @@ final class OdeFieldPhysics implements FieldPhysics {
     /** The flywheel launchers it carries, by the name of the motor that spins each one. */
     private final Map<String, Launcher> launchers = new LinkedHashMap<>();
 
+    /** The balls riding in the feeder, next to go first. */
+    private final List<Ball> carried = new ArrayList<>();
+
     /** The structures that can turn: a HIVE each, on a competition field. */
     private final List<Hinge> hinges = new ArrayList<>();
 
@@ -272,8 +276,67 @@ final class OdeFieldPhysics implements FieldPhysics {
         if (chassis != null) {
             buildRollers(robot);
             buildLaunchers(robot);
-            chassis.onPlaced(this::evictBallsFromFootprint);
+            chassis.onPlaced(() -> {
+                evictBallsFromFootprint();
+                carryBalls();
+            });
         }
+        loadFeeder(arrangement);
+    }
+
+    /** Puts every preloaded ball in the robot's feeder. */
+    private void loadFeeder(List<GameElement> arrangement) {
+        for (int id = 0; id < arrangement.size(); id++) {
+            if (!arrangement.get(id).preloaded()) {
+                continue;
+            }
+            if (chassis == null || robotConfig.feederServo() == null) {
+                throw new IllegalArgumentException("a " + arrangement.get(id).name()
+                        + " is preloaded, but this robot has nowhere to keep it; give one of its"
+                        + " servos a \"feeder\" in robot-config");
+            }
+            Ball ball = balls.get(id);
+            ball.setCarried(true);
+            carried.add(ball);
+        }
+        carryBalls();
+    }
+
+    /** Moves the carried balls to where the robot is now, queued back from the launcher. */
+    private void carryBalls() {
+        if (carried.isEmpty()) {
+            return;
+        }
+        FeederConfig feeder = robotConfig.feederServo().feeder();
+        Pose2d pose = chassis.pose();
+        double forward = feeder.forwardMetres();
+        for (Ball ball : carried) {
+            ball.placeAt(RobotFrame.fieldX(pose, forward, feeder.leftMetres()),
+                    RobotFrame.fieldY(pose, forward, feeder.leftMetres()),
+                    feeder.heightMetres());
+            forward -= 2.0 * ball.radius();
+        }
+    }
+
+    @Override
+    public boolean feed(String servoName) {
+        ServoConfig servo = robotConfig == null ? null : robotConfig.servos().get(servoName);
+        if (servo == null || servo.feeder() == null) {
+            throw new IllegalArgumentException("no servo named \"" + servoName
+                    + "\" feeds a launcher on this robot");
+        }
+        if (carried.isEmpty() || servo != robotConfig.feederServo()) {
+            return false;
+        }
+        Ball ball = carried.remove(0);
+        ball.setCarried(false);
+        VolumeConfig mouth = launchers.get(servo.feeder().launcher()).mouth;
+        Pose2d pose = chassis.pose();
+        ball.placeAt(RobotFrame.fieldX(pose, mouth.forwardMetres(), mouth.leftMetres()),
+                RobotFrame.fieldY(pose, mouth.forwardMetres(), mouth.leftMetres()),
+                mouth.heightMetres());
+        carryBalls();
+        return true;
     }
 
     /**
@@ -680,6 +743,9 @@ final class OdeFieldPhysics implements FieldPhysics {
         ChassisConfig chassis = robotConfig.chassis();
 
         for (Ball ball : balls) {
+            if (ball.carried) {
+                continue;
+            }
             double radius = ball.radius();
             double margin = radius * 0.25;
             DVector3C at = ball.position();
@@ -773,6 +839,7 @@ final class OdeFieldPhysics implements FieldPhysics {
         space.collide(null, this::resolve);
         world.quickStep(STEP_SECONDS);
         contactGroup.empty();
+        carryBalls();
 
         // After the step, because a stop is satisfied by the solver and not before it: asking
         // beforehand reads the angle the HIVE had when it was still a degree short of its damper.
@@ -1220,6 +1287,9 @@ final class OdeFieldPhysics implements FieldPhysics {
         /** Kept because a sweep's force is worked out from it, once per ball per solver step. */
         private final double mass;
 
+        /** Whether it is riding in the robot's feeder, where nothing can touch it. */
+        private boolean carried;
+
         /** Where this ball was the last time the world said something had moved. */
         private double baseX;
         private double baseY;
@@ -1251,6 +1321,18 @@ final class OdeFieldPhysics implements FieldPhysics {
             // Where it starts is where its first movement is measured from, so the arrangement
             // itself never reads as motion.
             rebase();
+        }
+
+        /** Takes this ball out of the solver's hands, or gives it back. */
+        void setCarried(boolean carried) {
+            this.carried = carried;
+            if (carried) {
+                sphere.disable();
+                body.disable();
+            } else {
+                sphere.enable();
+                body.enable();
+            }
         }
 
         /** Takes this ball out of the world: its collider first, then the body it hung off. */
@@ -1306,8 +1388,14 @@ final class OdeFieldPhysics implements FieldPhysics {
             baseQz = turned.get3();
         }
 
-        /** Whether this ball's surface reaches into a box bolted to the robot. */
+        /**
+         * Whether a mechanism can act on this ball: it reaches into the box, and is not already
+         * in the feeder.
+         */
         boolean inside(Pose2d pose, VolumeConfig volume) {
+            if (carried) {
+                return false;
+            }
             DVector3C at = body.getPosition();
             return RobotFrame.touches(pose, volume,
                     at.get0(), at.get1(), at.get2(), template.radiusMetres());

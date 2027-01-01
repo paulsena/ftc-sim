@@ -284,6 +284,10 @@ replaces `FtcRobotControllerService.setupRobot`, which is what waits for the net
   spinning up throws it at whatever speed the wheel has *now*, so it dribbles a foot and lands on
   the tiles out of reach. Driving onto a ball with the flywheel already at speed is the difference
   between a shot and a nudge, and it is the same order `LauncherTest.spunUpOver` uses.
+- **A `feeder` is the one place a ball is held.** A positional servo with that block carries the balls a
+  scenario marks `"preloaded": true`, out of the solver's hands, and each rise past `feedPosition`
+  puts the next one in its launcher's mouth. It never picks balls up. A scenario's `"robot"` block is
+  where the robot starts, and INIT returns it there, or to wherever it was last placed by hand.
 - **Shots are steep lobs, and the field forces it.** A raised CELL's mouth is 1.51 m up and 0.30 m
   from the field's centre line, and a legal robot cannot get its nose further back than about
   1.4 m from it, so the straight line to the target is already near 60° — anything flatter cannot

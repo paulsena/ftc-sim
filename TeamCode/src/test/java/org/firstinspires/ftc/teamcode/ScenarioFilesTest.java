@@ -204,6 +204,27 @@ class ScenarioFilesTest {
     }
 
     @Test
+    void aScenarioCanStartTheRobotSomewhereWithBallsAboard(@TempDir Path directory)
+            throws IOException {
+        Path file = directory.resolve("auto.json");
+        String json = "{\"version\": 1, \"name\": \"auto\","
+                + "\"robot\": {\"xMetres\": -0.8, \"yMetres\": -1.5, \"headingDegrees\": 90},"
+                + "\"elements\": {\"aboard\": {\"kind\": \"POLLEN\", \"preloaded\": true}}}";
+        Files.write(file, json.getBytes(StandardCharsets.UTF_8));
+
+        SimulatedScene scene = BioBuzzScenario.load(file).scene();
+        assertEquals(-0.8, scene.robotStart().x(), 1e-9);
+        assertEquals(Math.PI / 2.0, scene.robotStart().heading(), 1e-9);
+        assertTrue(scene.elements().get(0).preloaded());
+
+        Files.write(file, json.replace("\"preloaded\": true",
+                "\"preloaded\": true, \"xMetres\": 0").getBytes(StandardCharsets.UTF_8));
+        IllegalArgumentException both =
+                assertThrows(IllegalArgumentException.class, () -> BioBuzzScenario.load(file));
+        assertTrue(both.getMessage().contains("aboard"), both.getMessage());
+    }
+
+    @Test
     void aMisspelledScenarioNameSaysWhereItLooked() {
         // Quietly falling back to the official field would let a test pass against an arrangement
         // nobody asked for.

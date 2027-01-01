@@ -153,6 +153,18 @@ public interface FieldPhysics {
     void setLauncherSpeed(String motorName, double surfaceMetresPerSecond);
 
     /**
+     * Pushes the next carried ball into the launcher the named servo feeds.
+     *
+     * <p>Carried balls are the ones whose {@code GameElement} says {@code preloaded}. They ride on
+     * the robot, touching nothing, until this puts one in the launcher's mouth. What happens then
+     * is up to the wheel: a stopped one leaves the ball to drop in front of the robot.</p>
+     *
+     * @return whether there was a ball left to feed
+     * @throws IllegalArgumentException if no servo of that name feeds a launcher
+     */
+    boolean feed(String servoName);
+
+    /**
      * Removes and returns every ball whose surface has reached into a box bolted to the robot &mdash;
      * the pickup robot's mouth. A collected ball leaves the field, which is what an autonomous
      * pickup's confirmation means: the ball is gone, not merely nudged.

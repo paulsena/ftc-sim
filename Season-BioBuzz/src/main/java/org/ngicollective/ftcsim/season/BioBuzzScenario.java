@@ -6,6 +6,7 @@ import org.ngicollective.ftcsim.camera.SimulatedScene;
 import org.ngicollective.ftcsim.camera.Vec3;
 import org.ngicollective.ftcsim.sim.ConfigJson;
 import org.ngicollective.ftcsim.sim.FieldConfig;
+import org.ngicollective.ftcsim.sim.Pose2d;
 import org.ngicollective.ftcsim.sim.SimConfigFiles;
 
 import java.nio.file.Path;
@@ -37,13 +38,16 @@ public final class BioBuzzScenario {
     private final BioBuzzField.HiveTip redHive;
     private final BioBuzzField.HiveTip blueHive;
     private final List<GameElement> elements;
+    private final Pose2d robotStart;
 
     private BioBuzzScenario(String name, BioBuzzField.HiveTip redHive,
-                           BioBuzzField.HiveTip blueHive, List<GameElement> elements) {
+                           BioBuzzField.HiveTip blueHive, List<GameElement> elements,
+                           Pose2d robotStart) {
         this.name = name;
         this.redHive = redHive;
         this.blueHive = blueHive;
         this.elements = elements;
+        this.robotStart = robotStart;
     }
 
     /** Reads a scenario, failing with the file and field name if anything is wrong. */
@@ -78,7 +82,14 @@ public final class BioBuzzScenario {
             }
         }
 
-        return new BioBuzzScenario(json.string("name"), red, blue, elements);
+        Pose2d robotStart = null;
+        if (json.names().contains("robot")) {
+            ConfigJson robot = json.child("robot");
+            robotStart = new Pose2d(robot.number("xMetres"), robot.number("yMetres"),
+                    Math.toRadians(robot.number("headingDegrees")));
+        }
+
+        return new BioBuzzScenario(json.string("name"), red, blue, elements, robotStart);
     }
 
     private static BioBuzzField.HiveTip tip(ConfigJson hives, String alliance,
@@ -102,7 +113,8 @@ public final class BioBuzzScenario {
      * <p>The kind decides the size and colour, so a scenario cannot describe a five-inch yellow
      * NECTAR that no match will ever contain.</p>
      *
-     * <p>Two ways to say where. {@code xMetres} and {@code yMetres} put it on the tiles, which is
+     * <p>Three ways to say where. {@code preloaded: true} starts it in the robot, which needs a
+     * {@code feeder} servo to hold it. {@code xMetres} and {@code yMetres} put it on the tiles, which is
      * where most of a match's elements start. {@code cell} puts it inside a named CELL, which is
      * where the manual stages three NECTAR per alliance (&sect;10.3.1) &mdash; four and a half feet
      * up, on a basket whose position depends on how the HIVE is tipped. A scenario naming
@@ -119,6 +131,15 @@ public final class BioBuzzScenario {
     private static GameElement element(String label, ConfigJson json, BioBuzzField.HiveTip red,
                                        BioBuzzField.HiveTip blue, Map<String, Integer> perCell) {
         String kind = json.string("kind");
+        if (json.names().contains("preloaded") && json.bool("preloaded")) {
+            if (json.names().contains("cell") || json.names().contains("xMetres")
+                    || json.names().contains("yMetres")) {
+                throw new IllegalArgumentException(json.source() + ": element \"" + label
+                        + "\" is preloaded, so it starts in the robot; remove its CELL or"
+                        + " coordinates");
+            }
+            return ofKind(label, json, kind, new Vec3(0.0, 0.0, 0.0), false).asPreload();
+        }
         boolean inCell = json.names().contains("cell");
         if (inCell && (json.names().contains("xMetres") || json.names().contains("yMetres"))) {
             throw new IllegalArgumentException(json.source() + ": element \"" + label + "\" gives"
@@ -132,7 +153,11 @@ public final class BioBuzzScenario {
         Vec3 at = inCell
                 ? stagedIn(json, json.string("cell"), red, blue, perCell)
                 : new Vec3(json.number("xMetres"), json.number("yMetres"), 0.0);
+        return ofKind(label, json, kind, at, inCell);
+    }
 
+    private static GameElement ofKind(String label, ConfigJson json, String kind, Vec3 at,
+                                      boolean inCell) {
         if ("POLLEN".equalsIgnoreCase(kind)) {
             return BioBuzzElements.pollenAt(at.x(), at.y(),
                     inCell ? at.z() : BioBuzzElements.POLLEN_DIAMETER_METRES / 2.0);
@@ -211,6 +236,7 @@ public final class BioBuzzScenario {
      * field with no FLOWERs in it while the default field had them.</p>
      */
     public SimulatedScene scene() {
-        return BioBuzzField.scene(redHive, blueHive).withElements(elements);
+        return BioBuzzField.scene(redHive, blueHive).withElements(elements)
+                .withRobotStart(robotStart);
     }
 }

@@ -42,6 +42,17 @@ the SDK's own `Limelight3A`, seeing the simulated field's AprilTags. To try it, 
 `mise run dashboard` and run `Sensor: Limelight3A`. Limits are in
 `docs/adr/0011-the-limelight-is-simulated-at-its-http-server.md`.
 
+A robot that starts with balls aboard needs somewhere to keep them: give a positional servo a `feeder`
+in the physics file, and each push past `feedPosition` puts the next ball in the launcher:
+
+```json
+"feeder": { "launcher": "flywheel", "feedPosition": 0.5,
+            "forwardMetres": 0.12, "leftMetres": 0.0, "heightMetres": 0.15 }
+```
+
+A scenario loads it with `{ "kind": "POLLEN", "preloaded": true }`, and can say where the robot starts
+with `"robot": { "xMetres": -0.9, "yMetres": -1.55, "headingDegrees": 90 }`.
+
 What you get:
 
 - a `simulated` build flavour beside `robot`. The competition APK contains none of the simulator.

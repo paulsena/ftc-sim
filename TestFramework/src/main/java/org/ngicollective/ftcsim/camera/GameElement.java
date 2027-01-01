@@ -21,9 +21,15 @@ public final class GameElement {
     private final int red;
     private final int green;
     private final int blue;
+    private final boolean preloaded;
 
     public GameElement(String name, Vec3 centre, double diameterMetres,
                        int red, int green, int blue) {
+        this(name, centre, diameterMetres, red, green, blue, false);
+    }
+
+    private GameElement(String name, Vec3 centre, double diameterMetres,
+                        int red, int green, int blue, boolean preloaded) {
         if (!(diameterMetres > 0.0)) {
             throw new IllegalArgumentException(
                     name + " must have a positive diameter; got " + diameterMetres + "m");
@@ -34,6 +40,7 @@ public final class GameElement {
         this.red = red;
         this.green = green;
         this.blue = blue;
+        this.preloaded = preloaded;
     }
 
     /**
@@ -45,6 +52,21 @@ public final class GameElement {
      */
     public GameElement movedTo(Vec3 centre) {
         return new GameElement(name, centre, radius * 2.0, red, green, blue);
+    }
+
+    /**
+     * The same ball, starting in the robot rather than on the field.
+     *
+     * <p>Its position means nothing until a world puts it in the robot's feeder. {@link #movedTo}
+     * gives an ordinary ball back: this says where a ball starts, not where it is.</p>
+     */
+    public GameElement asPreload() {
+        return new GameElement(name, centre, radius * 2.0, red, green, blue, true);
+    }
+
+    /** Whether this ball starts in the robot. */
+    public boolean preloaded() {
+        return preloaded;
     }
 
     public String name() {

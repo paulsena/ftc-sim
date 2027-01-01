@@ -22,13 +22,15 @@ public final class ServoConfig {
     private final boolean continuous;
     private final VolumeConfig sweep;
     private final double surfaceSpeed;
+    private final FeederConfig feeder;
 
     ServoConfig(String name, boolean continuous, VolumeConfig sweep,
-                double surfaceMetresPerSecond) {
+                double surfaceMetresPerSecond, FeederConfig feeder) {
         this.name = name;
         this.continuous = continuous;
         this.sweep = sweep;
         this.surfaceSpeed = surfaceMetresPerSecond;
+        this.feeder = feeder;
     }
 
     static ServoConfig from(String name, ConfigJson json) {
@@ -46,14 +48,23 @@ public final class ServoConfig {
                     + "\" has \"type\": \"" + type + "\", which is not one of "
                     + CONTINUOUS + ", " + POSITIONAL);
         }
+        FeederConfig feeder = null;
+        if (json.names().contains("feeder")) {
+            if (continuous) {
+                throw new IllegalArgumentException(json.source() + ": servo \"" + name
+                        + "\" has a \"feeder\", which works by position, so its type must be "
+                        + POSITIONAL);
+            }
+            feeder = FeederConfig.from(json.child("feeder"));
+        }
         if (!json.names().contains("sweep")) {
-            return new ServoConfig(name, continuous, null, 0.0);
+            return new ServoConfig(name, continuous, null, 0.0, feeder);
         }
         // A sweep without a surface speed would drag balls at nothing per second, which is the
         // same as not dragging them, so the pair is required together.
         return new ServoConfig(name, continuous,
                 VolumeConfig.from(json.child("sweep")),
-                json.positive("surfaceMetresPerSecond"));
+                json.positive("surfaceMetresPerSecond"), feeder);
     }
 
     /** The name an OpMode looks this servo up under. */
@@ -64,6 +75,11 @@ public final class ServoConfig {
     /** Whether this is a continuous-rotation servo, commanded by power rather than by position. */
     public boolean continuous() {
         return continuous;
+    }
+
+    /** How this servo feeds a launcher, or null when it does not. */
+    public FeederConfig feeder() {
+        return feeder;
     }
 
     /** Whether this servo drags the balls that enter its {@link #sweep()}. */

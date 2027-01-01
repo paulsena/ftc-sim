@@ -18,9 +18,12 @@
 apply plugin: 'com.vanniktech.maven.publish'
 
 // The core set shares ftc-sim.version; a season sets ext.ftcSimVersion from its own file.
-def releaseVersion = project.ext.has('ftcSimVersion')
-        ? project.ext.ftcSimVersion
-        : rootProject.file('ftc-sim.version').text.trim()
+// -PlocalVersion=12.0.6-local overrides both, to try unreleased work in a team's build through
+// publishToMavenLocal: a build with the released version's number would be mistaken for it.
+def releaseVersion = providers.gradleProperty('localVersion').getOrElse(
+        project.ext.has('ftcSimVersion')
+                ? project.ext.ftcSimVersion
+                : rootProject.file('ftc-sim.version').text.trim())
 
 mavenPublishing {
     coordinates('org.ngi-collective.ftc-sim', project.ext.ftcSimArtifact, releaseVersion)

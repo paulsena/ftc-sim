@@ -212,6 +212,12 @@ public class LocalDashboardBackend implements DashboardBackend {
     private SimulatedScene sessionScene;
 
     /**
+     * Where each run starts: the loaded scenario's robot position, or wherever the robot has been
+     * put by hand since. Null when the scenario names none, and INIT leaves the robot standing.
+     */
+    private Pose2d startPose;
+
+    /**
      * What the robot built for itself the last time this session made one, or null for a robot
      * with no scene-backed camera.
      *
@@ -602,9 +608,24 @@ public class LocalDashboardBackend implements DashboardBackend {
                     + " scene-backed camera, so it has no field arrangement to change; a"
                     + " scenario needs a webcam built on a SceneFrameSource");
         }
+        DriveModel drive = driveLocked();
+        if (scene != null && (drive == null || drive.robot().feederServo() == null)) {
+            // Checked before anything changes, so a refused scenario leaves the field as it was.
+            for (GameElement element : scene.elements()) {
+                if (element.preloaded()) {
+                    throw new IllegalArgumentException("this scenario preloads a " + element.name()
+                            + ", but robot \"" + robot.name() + "\" has no feeder servo to keep"
+                            + " it in");
+                }
+            }
+        }
         sessionScene = scene;
+        startPose = scene == null ? null : scene.robotStart();
         applySceneLocked();
         buildPhysicsLocked();
+        if (startPose != null && drive != null) {
+            drive.setPose(startPose);
+        }
         publishSceneLocked();
         publishScoreLocked();
     }
@@ -686,6 +707,12 @@ public class LocalDashboardBackend implements DashboardBackend {
             // Steps were queued against the last run's frozen robot; they are not cycles of this
             // one.
             pendingSteps = 0;
+
+            // A scenario that says where the robot starts means every run, the way it does for the
+            // balls, so an autonomous can be tried again without putting the robot back by hand.
+            if (startPose != null && driveLocked() != null) {
+                driveLocked().setPose(startPose);
+            }
 
             // A fresh robot every run, and its alliance applied before init runs: an init that
             // calls resetYaw() has to be looking at the same reference heading the driver behind
@@ -998,8 +1025,11 @@ public class LocalDashboardBackend implements DashboardBackend {
     @Override
     public void placeRobot(double xMetres, double yMetres, double headingDegrees) {
         synchronized (lock) {
-            requireDriveLocked("place the robot")
-                    .setPose(new Pose2d(xMetres, yMetres, Math.toRadians(headingDegrees)));
+            Pose2d placed = new Pose2d(xMetres, yMetres, Math.toRadians(headingDegrees));
+            requireDriveLocked("place the robot").setPose(placed);
+            if (startPose != null) {
+                startPose = placed;
+            }
         }
     }
 

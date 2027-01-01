@@ -1,6 +1,7 @@
 package org.ngicollective.ftcsim.camera;
 
 import org.ngicollective.ftcsim.sim.FieldConfig;
+import org.ngicollective.ftcsim.sim.Pose2d;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -36,6 +37,7 @@ public final class SimulatedScene {
     private final List<ScoringVolume> volumes;
     private final List<Surface> surfaces;
     private final int background;
+    private final Pose2d robotStart;
 
     public SimulatedScene(List<TagCluster> clusters, List<GameElement> elements) {
         this(clusters, elements, FieldConfig.standard(), DEFAULT_BACKGROUND);
@@ -55,7 +57,8 @@ public final class SimulatedScene {
     public SimulatedScene(List<TagCluster> clusters, List<GameElement> elements,
                           FieldConfig field, int backgroundGrey) {
         this(clusters, elements, Collections.<Structure>emptyList(),
-                Collections.<ScoringVolume>emptyList(), everythingAround(field), backgroundGrey);
+                Collections.<ScoringVolume>emptyList(), everythingAround(field), backgroundGrey,
+                null);
     }
 
     /**
@@ -74,13 +77,14 @@ public final class SimulatedScene {
 
     private SimulatedScene(List<TagCluster> clusters, List<GameElement> elements,
                            List<Structure> structures, List<ScoringVolume> volumes,
-                           List<Surface> surfaces, int backgroundGrey) {
+                           List<Surface> surfaces, int backgroundGrey, Pose2d robotStart) {
         this.clusters = Collections.unmodifiableList(new ArrayList<>(clusters));
         this.elements = Collections.unmodifiableList(new ArrayList<>(elements));
         this.structures = Collections.unmodifiableList(new ArrayList<>(structures));
         this.volumes = Collections.unmodifiableList(new ArrayList<>(volumes));
         this.surfaces = surfaces;
         this.background = backgroundGrey;
+        this.robotStart = robotStart;
     }
 
     /**
@@ -93,7 +97,7 @@ public final class SimulatedScene {
     public static SimulatedScene of(TagCluster... clusters) {
         return new SimulatedScene(Arrays.asList(clusters), Collections.<GameElement>emptyList(),
                 Collections.<Structure>emptyList(), Collections.<ScoringVolume>emptyList(),
-                Collections.<Surface>emptyList(), DEFAULT_BACKGROUND);
+                Collections.<Surface>emptyList(), DEFAULT_BACKGROUND, null);
     }
 
     public List<TagCluster> clusters() {
@@ -123,6 +127,17 @@ public final class SimulatedScene {
         return volumes;
     }
 
+    /** Where this arrangement starts the robot, or null when it leaves the robot where it is. */
+    public Pose2d robotStart() {
+        return robotStart;
+    }
+
+    /** This scene with a place for the robot to start. */
+    public SimulatedScene withRobotStart(Pose2d start) {
+        return new SimulatedScene(clusters, elements, structures, volumes, surfaces, background,
+                start);
+    }
+
     /**
      * This scene with field furniture in it.
      *
@@ -132,7 +147,8 @@ public final class SimulatedScene {
      * what puts them here, once, and everything derived from that scene carries them along.</p>
      */
     public SimulatedScene withStructures(List<Structure> added) {
-        return new SimulatedScene(clusters, elements, added, volumes, surfaces, background);
+        return new SimulatedScene(clusters, elements, added, volumes, surfaces, background,
+                robotStart);
     }
 
     /**
@@ -143,7 +159,8 @@ public final class SimulatedScene {
      * balls lying on it.</p>
      */
     public SimulatedScene withScoringVolumes(List<ScoringVolume> added) {
-        return new SimulatedScene(clusters, elements, structures, added, surfaces, background);
+        return new SimulatedScene(clusters, elements, structures, added, surfaces, background,
+                robotStart);
     }
 
     /**
@@ -158,7 +175,7 @@ public final class SimulatedScene {
      */
     public SimulatedScene on(FieldConfig field) {
         return new SimulatedScene(clusters, elements, structures, volumes,
-                everythingAround(field), background);
+                everythingAround(field), background, robotStart);
     }
 
     /**
@@ -220,7 +237,7 @@ public final class SimulatedScene {
         }
 
         return new SimulatedScene(movedClusters, elements, turned, movedVolumes, surfaces,
-                background);
+                background, robotStart);
     }
 
     /** One attached pose, swung about the pivot of the structure it named. */
@@ -253,7 +270,8 @@ public final class SimulatedScene {
      * the field it rolls on.</p>
      */
     public SimulatedScene withElements(List<GameElement> moved) {
-        return new SimulatedScene(clusters, moved, structures, volumes, surfaces, background);
+        return new SimulatedScene(clusters, moved, structures, volumes, surfaces, background,
+                robotStart);
     }
 
     /**
